@@ -449,7 +449,7 @@ input.bad{border-color:var(--err) !important;background:var(--err-weak)}
     <div class="row" style="margin-top:14px;gap:12px">
       <button class="btn" id="shPreviewBtn">👁 見本を見る</button>
       <button class="btn primary" id="shPrintBtn">🖨 印刷する（PDFに保存もできます）</button>
-      <span class="small muted">印刷の設定で、倍率を「100%（実際のサイズ）」にしてください。</span></div>
+      <span class="small muted">シートは最初から灰色・うすめで作ってあります。プリンターの色や濃さの設定は変えなくて大丈夫です。倍率だけ「100%（実際のサイズ）」にしてください。</span></div>
     <div class="msg" id="shMsg"></div>
     <div id="shPreviewWrap" hidden><div class="sh-preview" id="shPreview"></div></div>
   </div>
@@ -1449,7 +1449,9 @@ document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
    ================================================================ */
 const SHEET = (() => {
   const CORNERS = [[10,10],[192,10],[10,279],[192,279]], CS = 8;
-  const INK = '#D9481C', SUB = '#555555';
+  // 色：最初からグレースケールで、できるだけうすく（四すみの四角とQRコードだけは黒）
+  //   ○の線は うすい灰色、○の中の数字は もっとうすい灰色（読み取りで「うすいマーク」とまちがえないように）
+  const INK = '#9a9a9a', DIG = '#bcbcbc', LINE = '#7a7a7a', TXT = '#333333', SUB = '#6b6b6b';
   const PT = 0.3528;   // 1pt = 0.3528mm
 
   /* ---------- レイアウト ---------- */
@@ -1494,11 +1496,11 @@ const SHEET = (() => {
   /* ---------- SVG（印刷用） ---------- */
   const esc2 = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   function T(x, y, s, pt, o = {}){
-    return `<text x="${x}" y="${y}" font-size="${(pt*PT).toFixed(3)}" fill="${o.fill || '#000'}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.bold ? ' font-weight="700"' : ''}>${esc2(s)}</text>`;
+    return `<text x="${x}" y="${y}" font-size="${(pt*PT).toFixed(3)}" fill="${o.fill || TXT}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.bold ? ' font-weight="700"' : ''}>${esc2(s)}</text>`;
   }
   function bubble(cx, cy, w, h, label, pt){
     return `<ellipse cx="${cx}" cy="${cy}" rx="${w/2}" ry="${h/2}" fill="#fff" stroke="${INK}" stroke-width="0.25"/>` +
-      (label !== '' ? T(cx, cy + h*0.27, label, pt, {fill: INK, anchor: 'middle'}) : '');
+      (label !== '' ? T(cx, cy + h*0.27, label, pt, {fill: DIG, anchor: 'middle'}) : '');
   }
   function qrPath(text, x, y, s){
     if(typeof qrcode !== 'function') return `<rect x="${x}" y="${y}" width="${s}" height="${s}" fill="none" stroke="#999" stroke-width="0.3"/>` + T(x + s/2, y + s/2, 'QR', 8, {anchor:'middle', fill:'#999'});
@@ -1526,38 +1528,38 @@ const SHEET = (() => {
     o += T(188, 24, opt.kind === 'personal' ? '個人用シート' : '予備シート（なまえ を かいて ください）', 8, {anchor:'end', fill:SUB});
     if(opt.kind === 'personal'){
       const y0 = 35, st = opt.st;
-      o += `<rect x="20" y="${y0}" width="132" height="32" fill="none" stroke="#000" stroke-width="0.28"/>`;
+      o += `<rect x="20" y="${y0}" width="132" height="32" fill="none" stroke="${LINE}" stroke-width="0.28"/>`;
       [['クラス', opt.cls || ''], ['学籍番号', st.id], ['氏名（英字）', st.nameEn], ['氏名', st.nameKana]].forEach(([k, v], i) => {
         const yy = y0 + 8*i;
-        if(i) o += `<line x1="20" y1="${yy}" x2="152" y2="${yy}" stroke="#000" stroke-width="0.14"/>`;
+        if(i) o += `<line x1="20" y1="${yy}" x2="152" y2="${yy}" stroke="${LINE}" stroke-width="0.14"/>`;
         o += T(23, yy + 5.5, k, 8.5, {fill:SUB}) + T(52, yy + 5.8, v, 12);
       });
-      o += `<line x1="49" y1="${y0}" x2="49" y2="${y0 + 32}" stroke="#000" stroke-width="0.14"/>`;
+      o += `<line x1="49" y1="${y0}" x2="49" y2="${y0 + 32}" stroke="${LINE}" stroke-width="0.14"/>`;
       o += qrPath(`KKS1|${opt.exam.id}|${st.id}|${opt.n}`, L.qr.x, L.qr.y, L.qr.s);
       o += T(173, y0 + 34.5, 'このQRコードに かかないで ください', 5.5, {anchor:'middle', fill:SUB});
     }else{
       const y0 = 35;
-      o += `<rect x="20" y="${y0}" width="88" height="24" fill="none" stroke="#000" stroke-width="0.28"/>`;
+      o += `<rect x="20" y="${y0}" width="88" height="24" fill="none" stroke="${LINE}" stroke-width="0.28"/>`;
       ['クラス', '氏名'].forEach((k, i) => {
         const yy = y0 + 12*i;
-        if(i) o += `<line x1="20" y1="${yy}" x2="108" y2="${yy}" stroke="#000" stroke-width="0.14"/>`;
+        if(i) o += `<line x1="20" y1="${yy}" x2="108" y2="${yy}" stroke="${LINE}" stroke-width="0.14"/>`;
         o += T(23, yy + 7.5, k, 8.5, {fill:SUB});
       });
-      o += `<line x1="38" y1="${y0}" x2="38" y2="${y0 + 24}" stroke="#000" stroke-width="0.14"/>`;
+      o += `<line x1="38" y1="${y0}" x2="38" y2="${y0 + 24}" stroke="${LINE}" stroke-width="0.14"/>`;
       o += T(20, y0 + 29, '学籍番号の アルファベット（B・C・D など）は かかないで、', 6.8, {fill:SUB});
       o += T(20, y0 + 33, '右の 数字 7ケタ だけ を かいて、ぬって ください。', 6.8, {fill:SUB});
       o += qrPath(`KKS1|${opt.exam.id}||${opt.n}`, L.qr.x, L.qr.y, L.qr.s);
       o += T(L.qr.x + L.qr.s + 3, L.qr.y + L.qr.s - 1, 'このQRコードに かかないで ください', 5.5, {fill:SUB});
       const {bx, by, cw, rh} = L.idGrid, H = 8 + rh*10 + 2;
-      o += `<rect x="${bx}" y="${by}" width="${cw*7}" height="${H}" fill="none" stroke="#000" stroke-width="0.28"/>`;
+      o += `<rect x="${bx}" y="${by}" width="${cw*7}" height="${H}" fill="none" stroke="${LINE}" stroke-width="0.28"/>`;
       o += T(bx + cw*3.5, by - 1.5, '学籍番号（数字7ケタ）', 7.5, {anchor:'middle', fill:SUB});
-      o += `<line x1="${bx}" y1="${by + 8}" x2="${bx + cw*7}" y2="${by + 8}" stroke="#000" stroke-width="0.14"/>`;
-      for(let c = 1; c < 7; c++) o += `<line x1="${bx + cw*c}" y1="${by}" x2="${bx + cw*c}" y2="${by + H}" stroke="#000" stroke-width="0.1"/>`;
+      o += `<line x1="${bx}" y1="${by + 8}" x2="${bx + cw*7}" y2="${by + 8}" stroke="${LINE}" stroke-width="0.14"/>`;
+      for(let c = 1; c < 7; c++) o += `<line x1="${bx + cw*c}" y1="${by}" x2="${bx + cw*c}" y2="${by + H}" stroke="${LINE}" stroke-width="0.1"/>`;
       L.idDigits.forEach(col => col.forEach(([cx, cy], d) => { o += bubble(cx, cy, L.idBub.w, L.idBub.h, d, 6.2); }));
     }
     // 注意の文
     const iy = L.instr.y, ih = L.instr.h;
-    o += `<rect x="20" y="${iy}" width="170" height="${ih}" rx="2" fill="#F4F4F4"/>`;
+    o += `<rect x="20" y="${iy}" width="170" height="${ih}" rx="2" fill="#f8f8f8"/>`;
     const lines = ['・HB か B の えんぴつ で、○ の 中 を こく ぬって ください。（ボールペンは ×）',
       '・けす ときは、けしゴム で きれいに けして ください。',
       '・1つ の もんだい に、こたえ は 1つ だけ ぬって ください。',
@@ -1565,15 +1567,15 @@ const SHEET = (() => {
     lines.forEach((s, i) => { o += big ? T(23, iy + 4.2 + 3.4*i, s, 6.6) : T(23, iy + 5.5 + 4.6*i, s, 7.6); });
     const ex = 140, ky = big ? [4.5, 3.4, 9.5, 13] : [5, 3.8, 13, 18];
     o += T(ex, iy + ky[0], 'よい れい', 7, {fill:SUB});
-    o += `<ellipse cx="${ex + 22}" cy="${iy + ky[1]}" rx="3.2" ry="2" fill="#262626" stroke="${INK}" stroke-width="0.25"/>`;
+    o += `<ellipse cx="${ex + 22}" cy="${iy + ky[1]}" rx="3.2" ry="2" fill="#3a3a3a" stroke="${INK}" stroke-width="0.25"/>`;
     o += T(ex, iy + ky[2], 'わるい れい', 7, {fill:SUB});
     for(let k = 0; k < 4; k++){
       const cx = ex + 4 + 9*k, cy = iy + ky[3];
       o += bubble(cx, cy, 6.4, 4, '', 6);
-      if(k === 0) o += `<path d="M${cx-2} ${cy} L${cx-0.5} ${cy+1.5} L${cx+2.4} ${cy-1.8}" fill="none" stroke="#000" stroke-width="0.32"/>`;
-      if(k === 1) o += `<line x1="${cx-2.6}" y1="${cy}" x2="${cx+2.6}" y2="${cy}" stroke="#000" stroke-width="0.32"/>`;
-      if(k === 2) o += `<circle cx="${cx}" cy="${cy}" r="0.8" fill="#000"/>`;
-      if(k === 3) o += `<ellipse cx="${cx}" cy="${cy}" rx="3.2" ry="2" fill="#c7c7c7" stroke="${INK}" stroke-width="0.25"/>`;
+      if(k === 0) o += `<path d="M${cx-2} ${cy} L${cx-0.5} ${cy+1.5} L${cx+2.4} ${cy-1.8}" fill="none" stroke="#555" stroke-width="0.32"/>`;
+      if(k === 1) o += `<line x1="${cx-2.6}" y1="${cy}" x2="${cx+2.6}" y2="${cy}" stroke="#555" stroke-width="0.32"/>`;
+      if(k === 2) o += `<circle cx="${cx}" cy="${cy}" r="0.8" fill="#555"/>`;
+      if(k === 3) o += `<ellipse cx="${cx}" cy="${cy}" rx="3.2" ry="2" fill="#dcdcdc" stroke="${INK}" stroke-width="0.25"/>`;
     }
     // 解答欄
     const A = L.ans;
@@ -1581,10 +1583,10 @@ const SHEET = (() => {
     for(let col = 0; col < A.cols; col++){
       const x0 = 20 + A.colw*col, rows = Math.min(A.per, opt.n - A.per*col);
       if(rows <= 0) continue;
-      o += `<rect x="${x0 + 1}" y="${A.y0}" width="${A.colw - 2}" height="${A.rh*rows + 6}" fill="none" stroke="#000" stroke-width="0.28"/>`;
+      o += `<rect x="${x0 + 1}" y="${A.y0}" width="${A.colw - 2}" height="${A.rh*rows + 6}" fill="none" stroke="${LINE}" stroke-width="0.28"/>`;
       o += T(x0 + (big ? 6 : 7), A.y0 + 4.3, '番号', 6.5, {anchor:'middle', fill:SUB});
       for(let k = 0; k < 4; k++) o += T(big ? x0 + 14 + 7.8*k : x0 + 19 + 9*k, A.y0 + 4.3, k + 1, 6.5, {anchor:'middle', fill:SUB});
-      o += `<line x1="${x0 + 1}" y1="${A.y0 + 6}" x2="${x0 + A.colw - 1}" y2="${A.y0 + 6}" stroke="#000" stroke-width="0.14"/>`;
+      o += `<line x1="${x0 + 1}" y1="${A.y0 + 6}" x2="${x0 + A.colw - 1}" y2="${A.y0 + 6}" stroke="${LINE}" stroke-width="0.14"/>`;
       for(let r = 5; r < rows; r += 5){
         const yy = A.y0 + 6 + A.rh*r;
         o += `<line x1="${x0 + 1}" y1="${yy}" x2="${x0 + A.colw - 1}" y2="${yy}" stroke="${SUB}" stroke-width="0.18"/>`;
