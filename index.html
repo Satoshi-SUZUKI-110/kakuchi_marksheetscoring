@@ -2334,7 +2334,7 @@ async function omrSave(){
 $('omrSave').onclick = omrSave;
 
 // 読み取った結果をエクセルにする（保存の前でも出せる）
-//   1枚目「マーク」＝「エクセルから読み込む」と同じ形（学籍番号＋マーク）
+//   1枚目「マーク」＝「エクセルから読み込む」と同じ形（学籍番号＋マーク）。学籍番号は数字7ケタだけ（アルファベットなし）
 //   2枚目「名前つき」＝スキャンした順に、クラス・名前・注意も入れた一覧
 function omrExcel(){
   const ex = S.exams[OMR.exam];
@@ -2342,16 +2342,17 @@ function omrExcel(){
   if(!ex || !list.length){ showMsg($('omrMsg'), 'err', 'エクセルにできるシートがありません。'); return; }
   const Q = ex.questions.length, term = tOf(ex), head = ex.questions.map(q => q.no);
   const row = s => Array.from({length: Q}, (_, i) => s.answers[i] || '');
+  const num = sid => digits(sid) || sid || '';   // 学籍番号は、最初のアルファベットをとって、数字だけにする
   const last = {};
   list.forEach(s => { if(s.sid) last[s.sid] = s; });   // 同じ学生が2枚あるときは、後ろのシート
   const a1 = [['学籍番号', ...head]];
   Object.values(last).sort((a, b) => clsOf(a.student, term).localeCompare(clsOf(b.student, term)) || a.sid.localeCompare(b.sid))
-    .forEach(s => a1.push([s.sid, ...row(s)]));
+    .forEach(s => a1.push([num(s.sid), ...row(s)]));
   const a2 = [['枚目', '学籍番号', 'クラス', '氏名（英字）', '氏名（カナ）', ...head, '注意']];
   list.forEach(s => {
     const st = s.student, open = OMR.items.filter(it => it.s === s && !it.done).map(it => it.q === 'id' ? '番号' : '問' + (it.q + 1));
     const note = s.problems.concat(open.length ? ['まだ確認していないマーク：' + open.join('・')] : []).join(' ／ ');
-    a2.push([s.page, s.sid || '', st ? clsOf(st, term) : '', st ? st.nameEn || '' : '', st ? st.nameKana || '' : '', ...row(s), note]);
+    a2.push([s.page, num(s.sid), st ? clsOf(st, term) : '', st ? st.nameEn || '' : '', st ? st.nameKana || '' : '', ...row(s), note]);
   });
   const qw = head.map(() => 5);
   saveXlsx('読み取り結果_' + ex.name + '.xlsx', [
