@@ -305,7 +305,7 @@ input.num-in{width:96px;font:inherit;font-size:16px;padding:8px 10px;border:2px 
 #omrSheets td.mono{font-family:ui-monospace,Consolas,monospace;letter-spacing:.05em}
 #omrSheets tr.unused td{color:#9aa3b0}
 input.bad{border-color:var(--err) !important;background:var(--err-weak)}
-.sheet-dlg{max-width:900px;width:96vw;max-height:94vh;overflow:auto}
+.sheet-dlg{max-width:min(1180px,96vw);width:96vw;max-height:94vh;overflow:auto}
 .sheet-view{position:relative;width:100%;max-width:840px;margin:0 auto}
 .sheet-view img{width:100%;display:block}
 .sheet-view svg{position:absolute;inset:0;width:100%;height:100%}
@@ -467,9 +467,15 @@ input.bad{border-color:var(--err) !important;background:var(--err-weak)}
       <div class="step"><b>① スキャンしたPDFを入れる</b>
         <div style="margin-top:6px"><label class="drop"><span class="ico">📄</span>PDFをここにドラッグ<span class="sub">または ここをクリックして ファイルを選ぶ（何枚でもOK）</span><input type="file" id="omrFile" accept=".pdf,image/*" multiple></label></div></div>
       <div class="step"><b>読み取りの設定</b>
-        <div class="row">QRコードがないシートの問題数：<select id="omrN"><option value="50">50問</option><option value="100">100問</option></select></div>
-        <label class="radio" style="margin-top:10px"><input type="checkbox" id="omrOther"> ちがう試験のシートも、この試験として読む</label>
-        <div class="small muted" style="margin-top:6px">ふつうはチェックしません（試作のシートをためすときなど）。</div></div>
+        <div class="row">シートの種類：<select id="omrType">
+          <option value="own">このサイトで作ったシート</option>
+          <option value="raku50">らく点マークシート 50問（SN-0020）</option>
+          <option value="raku100">らく点マークシート 100問（SN-0056）</option></select></div>
+        <div id="omrOwnOpts">
+          <div class="row" style="margin-top:10px">QRコードがないシートの問題数：<select id="omrN"><option value="50">50問</option><option value="100">100問</option></select></div>
+          <label class="radio" style="margin-top:10px"><input type="checkbox" id="omrOther"> ちがう試験のシートも、この試験として読む</label>
+          <div class="small muted" style="margin-top:6px">ふつうはチェックしません（試作のシートをためすときなど）。</div></div>
+        <div id="omrRakuOpts" class="small muted" style="margin-top:10px" hidden>らく点マークシートは、<span style="font-weight:700;color:var(--ink)">カラー</span>・200dpi以上でスキャンしてください。「番号」の欄にぬった数字で、学生をさがします。</div></div>
     </div>
     <div class="omr-prog" id="omrProg" hidden><div class="bar"><div id="omrBar"></div></div><span id="omrProgText"></span></div>
     <div class="msg" id="omrMsg"></div>
@@ -478,7 +484,8 @@ input.bad{border-color:var(--err) !important;background:var(--err-weak)}
       <div id="omrReview"></div>
       <h3 class="omr-h3">シートの一覧</h3>
       <div class="tablewrap"><table id="omrSheets"></table></div>
-      <div class="row" style="margin-top:14px;gap:12px"><button class="btn primary" id="omrSave">💾 確定して保存</button><button class="btn" id="omrCancel">やめる</button></div>
+      <div class="row" style="margin-top:14px;gap:12px"><button class="btn primary" id="omrSave">💾 確定して保存</button><button class="btn" id="omrXlsx">⬇ 読み取った結果をエクセルでダウンロード</button><button class="btn" id="omrCancel">やめる</button></div>
+      <div class="small muted" style="margin-top:6px">エクセルは、保存する前でもダウンロードできます。1枚目のシート「マーク」は、下の「エクセルから読み込む」にそのまま入れられる形です。</div>
     </div>
   </div>
   <div class="panel">
@@ -560,7 +567,7 @@ input.bad{border-color:var(--err) !important;background:var(--err-weak)}
   <div class="dialog sheet-dlg" role="dialog">
     <div class="row" style="justify-content:space-between"><h3 id="sheetTitle" style="color:var(--ink);margin:0"></h3><button class="btn" id="sheetClose">閉じる</button></div>
     <div class="small muted" style="margin:6px 0 10px">マークをクリックすると選ぶ、もう一度クリックすると元にもどります（2つ以上も選べます）。<span class="lg g">緑＝自動で読み取り</span><span class="lg y">黄＝確認が必要</span><span class="lg e">青＝先生が直した</span></div>
-    <div class="sheet-view"><img id="sheetImg" alt=""><svg id="sheetSvg" viewBox="0 0 210 297"></svg></div>
+    <div class="sheet-view" id="sheetView"><img id="sheetImg" alt=""><svg id="sheetSvg" viewBox="0 0 210 297"></svg></div>
   </div>
 </div>
 <div class="overlay" id="confirmDialog" hidden>
@@ -798,7 +805,9 @@ const HELP = {
   omr: ['スキャンしたPDFの読み込み', `<p>「③ マークシートを作成」で印刷したシートをスキャンして、そのPDFを入れてください（300dpi・グレースケールがおすすめ）。</p>
     <p>シートの向きや順番はばらばらでもかまいません。QRコードで、だれのシートかを読みます。</p>
     <p>うすいマークや2つぬってあるマークは、自動で決めずに「確認が必要なマーク」に出ます。画像を見て、1〜4のキーかクリックで答えを決めてください。</p>
-    <p>最後に「確定して保存」を押すと、マークデータとして保存されます。</p>`],
+    <p>最後に「確定して保存」を押すと、マークデータとして保存されます。</p>
+    <p><b>らく点マークシート（50問 SN-0020・100問 SN-0056）</b>を使うときは、「シートの種類」でえらんでください。カラーでスキャンして、「番号」の欄にぬった数字で学生をさがします。番号が読めないときは、名前の画像を見て学生をえらべます。</p>
+    <p>「読み取った結果をエクセルでダウンロード」を押すと、学籍番号・クラス・名前と、読み取ったマークがエクセルになります。</p>`],
   examTerm: ['どの期の学生情報を使うか', `<p>結果やマークの一覧のクラスは、ここで選んだ期のクラスで表示します。</p>
     <p>例：「2026年 10月期」を選ぶと、2610期のクラスで表示します。</p>
     <p>設問のエクセルの「期」の欄に書いてもかまいません。</p>`],
@@ -1621,9 +1630,9 @@ const SHEET = (() => {
     return (x, y) => { const w = h[6]*x + h[7]*y + 1; return [(h[0]*x + h[1]*y + h[2]) / w, (h[3]*x + h[4]*y + h[5]) / w]; };
   }
 
-  function findCorners(g, w, h){
+  function findCorners(g, w, h, expPx){
     const side = Math.round(Math.min(w, h) * 0.16);
-    const pxmm = Math.min(w, h) / 210, exp = 8 * pxmm;
+    const pxmm = Math.min(w, h) / 210, exp = expPx || 8 * pxmm;
     const wins = [[0, 0], [w - side, 0], [0, h - side], [w - side, h - side]];
     const target = [[0, 0], [w, 0], [0, h], [w, h]];
     const seen = new Uint8Array(side*side), stack = new Int32Array(side*side);
@@ -1739,7 +1748,8 @@ const SHEET = (() => {
   }
 
   // 1ページを読む
-  function readPage(canvas, fallbackN){
+  function readPage(canvas, fallbackN, type){
+    if(type === 'raku50' || type === 'raku100') return readRaku(canvas, type === 'raku100' ? 100 : 50);
     const w = canvas.width, h = canvas.height;
     const rgba = canvas.getContext('2d').getImageData(0, 0, w, h).data;
     const g = new Uint8Array(w*h);
@@ -1780,7 +1790,128 @@ const SHEET = (() => {
     return res;
   }
 
-  return {layout, svg, readPage, judge};
+  /* ================= らく点マークシート（市販のシート）の読み取り =================
+     ・位置は、白紙のシートを200dpiでスキャンして測った mm（読む向き＝横長、左上が原点）
+     ・四すみの黒い四角（3mm）で位置を合わせ、左はしの黒い線で「向き」と「50問／100問」を決める
+     ・シートの印刷は緑色なので、緑色を消してからマーク（えんぴつ）を読む */
+  const RAKU = {
+    50:  {code:'SN-0020', W:209.9, H:147.8, c:[7.104, 5.487, 202.92, 141.344], barX:8.0,
+          bars:[64.03, 88.92, 93.98, 108.94, 113.91, 118.96],
+          id:{x:14.447, dx:3.988, y:46.466, dy:5.995},
+          ans:{x:68.266, blk:29.005, dk:5.998, y:40.271, dy:10.023, per:10, left:7.6, colw:29.0},
+          name:[12.5, 6.5, 88.5, 22.5]},
+    100: {code:'SN-0056', W:296.8, H:209.9, c:[4.521, 6.047, 287.848, 203.588], barX:5.52,
+          bars:[126.27, 146.26, 151.33, 156.28, 166.31, 171.26, 176.34, 181.36],
+          id:{x:15.968, dx:5.985, y:50.723, dy:6.004},
+          ans:{x:95.779, blk:37.898, dk:7.987, y:43.724, dy:8.014, per:20, left:10.6, colw:37.9},
+          name:[13, 7, 89.5, 23]}
+  };
+  const TH_GRAY = {LO: 0.10, HI: 0.30, LIGHT: 0.6};   // 白黒でスキャンしたとき（印刷も灰色に見えるので、基準をきびしくする）
+
+  function rakuLayout(n){
+    const R = RAKU[n], [x1, y1, x2, y2] = R.c, A = R.ans;
+    const L = {n, kind: 'spare', raku: true, code: R.code, W: R.W, H: R.H,
+      corners: [[x1, y1], [x2, y1], [x1, y2], [x2, y2]], questions: [], idDigits: [],
+      bub: {w: 2.2, h: 4.1}, idBub: {w: 2.2, h: 4.1}, ans: {rh: A.dy, colw: A.colw + 2},
+      bars: R.bars.map(y => [R.barX, y]), nameBox: R.name};
+    for(let c = 0; c < 11; c++){
+      const cells = [];
+      for(let d = 0; d < 10; d++) cells.push([R.id.x + R.id.dx*c, R.id.y + R.id.dy*d]);
+      L.idDigits.push(cells);
+    }
+    L.idBox = [R.id.x - 4, R.id.y - 11, R.id.x + R.id.dx*10 + 4, R.id.y + R.id.dy*9 + 4];
+    for(let b = 0; b < 5; b++) for(let r = 0; r < A.per; r++){
+      const cx = A.x + A.blk*b, cy = A.y + A.dy*r;
+      L.questions.push({no: A.per*b + r + 1, col: b, x0: cx - A.left - 1, cy, cells: [0, 1, 2, 3].map(k => [cx + A.dk*k, cy])});
+    }
+    return L;
+  }
+
+  // 緑色の印刷を消したグレー（g）と、ふつうのグレー（gl：画像の表示用）
+  function grayDrop(rgba, n){
+    const g = new Uint8Array(n), gl = new Uint8Array(n); let col = 0;
+    for(let i = 0, j = 0; i < n; i++, j += 4){
+      const r = rgba[j], gg = rgba[j + 1], b = rgba[j + 2];
+      let v = (r*299 + gg*587 + b*114) / 1000; gl[i] = v;
+      if(gg >= r - 8){ const d = gg - b - 20; if(d > 0){ v += 3*d; col++; } }
+      g[i] = v > 255 ? 255 : v;
+    }
+    return {g, gl, color: col / n};
+  }
+
+  // 左はしの黒い線が、あるはずの場所にどのくらいあるか（0〜1）
+  function barScore(g, w, h, H, L){
+    let ok = 0;
+    for(const [bx, by] of L.bars){
+      let n = 0, dk = 0;
+      for(const dy of [-0.15, 0, 0.15]) for(let dx = -1.6; dx <= 1.6; dx += 0.4){
+        const [px, py] = H.M(bx + dx, by + dy), ix = Math.round(px), iy = Math.round(py);
+        n++; if(ix >= 0 && iy >= 0 && ix < w && iy < h && g[iy*w + ix] < 128) dk++;
+      }
+      if(dk / n >= 0.6) ok++;
+    }
+    return ok / L.bars.length;
+  }
+
+  // 四すみを見つけて、向き（4通り）と種類（50問・100問）をためし、いちばん合うものをえらぶ
+  function rakuFit(g, w, h, prefer){
+    const P = findCorners(g, w, h, 3 * Math.max(w, h) / 250);
+    if(P.some(p => !p)) return null;
+    const C = [0, 1, 3, 2]; let best = null;
+    for(const n of (prefer === 100 ? [100, 50] : [50, 100])){
+      const L = rakuLayout(n);
+      for(let j = 0; j < 4; j++){
+        const src = [], dst = [];
+        for(let t = 0; t < 4; t++){ src.push(L.corners[C[t]]); const p = P[C[(j + t) % 4]]; dst.push([p.x, p.y]); }
+        const M = solveH(src, dst);
+        const a = M(...L.corners[0]), b = M(...L.corners[1]);
+        const H = {M, sc: Math.hypot(b[0] - a[0], b[1] - a[1]) / (L.corners[1][0] - L.corners[0][0])};
+        const score = barScore(g, w, h, H, L);
+        if(!best || score > best.score) best = {H, L, score};
+      }
+    }
+    return best;
+  }
+
+  function readRaku(canvas, prefer){
+    const w = canvas.width, h = canvas.height;
+    const rgba = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+    const {g, gl, color} = grayDrop(rgba, w*h);
+    const fit = rakuFit(g, w, h, prefer);
+    if(!fit) return {error: '四すみの黒い四角が見つかりませんでした。シートがずれていないか、全体がスキャンされているか確認してください。'};
+    if(fit.score < 0.8) return {error: 'らく点マークシート（50問 SN-0020・100問 SN-0056）ではないようです。「シートの種類」を確認してください。'};
+    const {H, L} = fit, gray = color < 0.01, th = gray ? TH_GRAY : TH_ANS;
+    const res = {qr: null, qrText: '', kind: 'spare', raku: true, n: L.n, answers: [], status: [], vals: [], idRead: '', idStatus: [], idVals: [], crops: {}, notes: []};
+    if(L.n !== prefer) res.notes.push(`えらんだ種類とちがうので、${L.n}問のシート（${L.code}）として読みました。`);
+    if(gray) res.notes.push('白黒でスキャンされています。カラーでスキャンすると、もっと正しく読めます。');
+    L.questions.forEach((q, i) => {
+      const vals = q.cells.map(([cx, cy]) => sample(g, w, h, H, cx, cy, L.bub.w, L.bub.h));
+      const j = judge(vals, th);
+      res.vals.push(vals); res.status.push(j.st);
+      res.answers.push(j.ans === null || j.ans === undefined ? '' : String(j.ans + 1));
+      if(j.st !== 'ok' && j.st !== 'blank'){
+        res.crops[i] = crop(gl, w, h, H, q.x0 + 1, q.cy - L.ans.rh/2 - 0.3, q.x0 + L.ans.colw - 1, q.cy + L.ans.rh/2 + 0.3, 10).toDataURL('image/png');
+        res.cands = res.cands || {}; res.cands[i] = j.cands || [j.ans];
+      }
+    });
+    // 番号：ぬってある列だけを、左から順につなげる（何もぬっていない列はとばす）
+    let id = '', bad = false;
+    L.idDigits.forEach(col => {
+      const v = col.map(([cx, cy]) => sample(g, w, h, H, cx, cy, L.idBub.w, L.idBub.h));
+      const j = judge(v, th);
+      res.idStatus.push(j.st); res.idVals.push(v);
+      if(j.st === 'blank') return;
+      if(j.ans === null || j.ans === undefined){ id += '?'; bad = true; } else { id += j.ans; if(j.st !== 'ok') bad = true; }
+    });
+    res.idRead = id; res.idBad = bad || !id;
+    res.idCrop = crop(gl, w, h, H, ...L.idBox, 6).toDataURL('image/png');
+    res.nameCrop = crop(gl, w, h, H, ...L.nameBox, 5).toDataURL('image/png');
+    res.thumb = crop(gl, w, h, H, 0, 0, L.W, L.H, 4).toDataURL('image/jpeg', 0.8);
+    res.layout = L;
+    return res;
+  }
+
+  return {layout, svg, readPage, judge, rakuLayout};
 })();
 
 /* ================================================================
@@ -1903,6 +2034,7 @@ async function omrRead(files){
   try{ src = await filesToCanvases(files); }
   catch(e){ $('omrProg').hidden = true; showMsg($('omrMsg'), 'err', e.message); return; }
   const fallbackN = parseInt($('omrN').value, 10) || 50;
+  const sheetType = $('omrType').value;
   let k = 0;
   for await (const {cv, label} of src.pages()){
     k++;
@@ -1910,7 +2042,7 @@ async function omrRead(files){
     $('omrBar').style.width = (k / src.total * 100) + '%';
     await new Promise(r => setTimeout(r, 0));
     let r;
-    try{ r = SHEET.readPage(cv, fallbackN); }catch(e){ r = {error: '読み取りでエラーが起きました：' + e.message}; }
+    try{ r = SHEET.readPage(cv, fallbackN, sheetType); }catch(e){ r = {error: '読み取りでエラーが起きました：' + e.message}; }
     r.page = k; r.label = label;
     OMR.sheets.push(r);
   }
@@ -1935,18 +2067,19 @@ function omrResolve(){
       if(!other){ s.problems.push(`ちがう試験のシートです（${e2 ? e2.name : s.qr.exam}）。`); s.use = false; return; }
     }
     s.use = true;
+    (s.notes || []).forEach(t => s.problems.push(t));
     if(s.n < Q) s.problems.push(`この試験は ${Q}問 ありますが、シートは ${s.n}問 です。`);
     // 学生
     let sid = s.kind === 'personal' ? s.qr.sid : s.idRead;
     if(s.manualSid) sid = s.manualSid;
     const st = sid && !/\?/.test(sid) ? findStudent(sid, tOf(ex)) : null;
     s.student = st; s.sid = st ? st.id : (sid && !/\?/.test(sid) ? sid : '');
-    if(!s.qr) s.problems.push('QRコードが読めませんでした（予備シートとして読みました）。');
+    if(!s.qr && !s.raku) s.problems.push('QRコードが読めませんでした（予備シートとして読みました）。');
     if(!s.sid) s.problems.push('学籍番号が読めません。下で学生を選んでください。');
     else if(!st) s.problems.push(`学籍番号「${s.sid}」は、学生情報に登録されていません。`);
     if(s.sid){ (bySid[s.sid] = bySid[s.sid] || []).push(s); }
     // 確認リスト
-    if(s.kind === 'spare' && s.idBad && !s.manualSid) OMR.items.push({s, q: 'id'});
+    if(s.kind === 'spare' && !s.manualSid && (s.idBad || (s.raku && !st))) OMR.items.push({s, q: 'id'});   // らく点シートは、未登録の番号も確認する
     s.status.forEach((st2, i) => { if(i < Q && st2 !== 'ok' && st2 !== 'blank') OMR.items.push({s, q: i}); });
   });
   Object.values(bySid).forEach(list => {
@@ -1996,7 +2129,7 @@ function omrRenderReview(){
   if(it.q === 'id'){
     box.innerHTML = nav + `<div class="rv-card">
       <div class="rv-img"><img src="${s.idCrop}" style="width:300px"><img src="${s.nameCrop}" style="width:300px;margin-top:8px"></div>
-      <div class="rv-side"><div class="rv-who">${s.page}枚目（予備シート）</div>
+      <div class="rv-side"><div class="rv-who">${s.page}枚目（${s.raku ? 'らく点シート' : '予備シート'}）</div>
         <div class="rv-why">${ST_LABEL.id}（読めた数字「${esc(s.idRead)}」）</div>
         <div class="small muted">名前を見て、学生を選んでください。数字が合っていれば、そのままEnterでOKです。</div>
         <input type="text" id="rvSid" list="rvStuList" placeholder="学籍番号か名前を入れて選ぶ" value="${esc(s.idRead.replace(/\?/g, ''))}" style="width:100%;margin:8px 0">
@@ -2097,7 +2230,7 @@ function omrRenderSheets(){
   $('omrSheets').innerHTML = `<thead><tr><th>枚目</th><th>種類</th><th>学生</th><th>読み取った答え</th><th>確認</th><th>注意</th><th></th></tr></thead><tbody>` +
     OMR.sheets.map((s, i) => {
       const items = OMR.items.filter(it => it.s === s), left = items.filter(it => !it.done).length;
-      return `<tr${s.use ? '' : ' class="unused"'}><td class="num">${s.page}</td><td>${s.error ? '—' : (s.kind === 'personal' ? '個人用' : '予備') + (s.n ? ` ${s.n}問` : '')}</td>
+      return `<tr${s.use ? '' : ' class="unused"'}><td class="num">${s.page}</td><td>${s.error ? '—' : (s.raku ? 'らく点' : s.kind === 'personal' ? '個人用' : '予備') + (s.n ? ` ${s.n}問` : '')}</td>
         <td>${s.error ? '' : esc(omrStudentLabel(s))}</td>
         <td class="mono">${s.error ? '' : ansBlock(s, i, Q)}</td>
         <td>${items.length ? (left ? `<span class="pre-tag">のこり ${left}</span>` : '✓') : ''}</td>
@@ -2133,6 +2266,8 @@ function omrOpenSheet(i){
       draw(); omrRender();
     });
   };
+  $('sheetSvg').setAttribute('viewBox', `0 0 ${L.W || 210} ${L.H || 297}`);
+  $('sheetView').style.maxWidth = L.raku ? '1100px' : '';
   $('sheetImg').src = s.thumb;
   draw();
   $('sheetDialog').hidden = false;
@@ -2171,6 +2306,42 @@ async function omrSave(){
   showMsg($('omrMsg'), 'ok', `${n}人分のマークを「${ex.name}」に保存しました。「⑤ 結果を見る」で結果を見られます。`);
 }
 $('omrSave').onclick = omrSave;
+
+// 読み取った結果をエクセルにする（保存の前でも出せる）
+//   1枚目「マーク」＝「エクセルから読み込む」と同じ形（学籍番号＋マーク）
+//   2枚目「名前つき」＝スキャンした順に、クラス・名前・注意も入れた一覧
+function omrExcel(){
+  const ex = S.exams[OMR.exam];
+  const list = OMR.sheets.filter(s => s.use).sort((a, b) => a.page - b.page);
+  if(!ex || !list.length){ showMsg($('omrMsg'), 'err', 'エクセルにできるシートがありません。'); return; }
+  const Q = ex.questions.length, term = tOf(ex), head = ex.questions.map(q => q.no);
+  const row = s => Array.from({length: Q}, (_, i) => s.answers[i] || '');
+  const last = {};
+  list.forEach(s => { if(s.sid) last[s.sid] = s; });   // 同じ学生が2枚あるときは、後ろのシート
+  const a1 = [['学籍番号', ...head]];
+  Object.values(last).sort((a, b) => clsOf(a.student, term).localeCompare(clsOf(b.student, term)) || a.sid.localeCompare(b.sid))
+    .forEach(s => a1.push([s.sid, ...row(s)]));
+  const a2 = [['枚目', '学籍番号', 'クラス', '氏名（英字）', '氏名（カナ）', ...head, '注意']];
+  list.forEach(s => {
+    const st = s.student, open = OMR.items.filter(it => it.s === s && !it.done).map(it => it.q === 'id' ? '番号' : '問' + (it.q + 1));
+    const note = s.problems.concat(open.length ? ['まだ確認していないマーク：' + open.join('・')] : []).join(' ／ ');
+    a2.push([s.page, s.sid || '', st ? clsOf(st, term) : '', st ? st.nameEn || '' : '', st ? st.nameKana || '' : '', ...row(s), note]);
+  });
+  const qw = head.map(() => 5);
+  saveXlsx('読み取り結果_' + ex.name + '.xlsx', [
+    {name: 'マーク', aoa: a1, cols: [12, ...qw], text: [0]},
+    {name: '名前つき', aoa: a2, cols: [6, 12, 10, 24, 20, ...qw, 60], text: [1]}], $('omrMsg'));
+}
+$('omrXlsx').onclick = omrExcel;
+
+// シートの種類（前にえらんだ種類を覚えておく）
+function omrTypeUI(){
+  const raku = $('omrType').value !== 'own';
+  $('omrOwnOpts').hidden = raku; $('omrRakuOpts').hidden = !raku;
+}
+$('omrType').onchange = () => { try{ localStorage.setItem('exam-system-omr-type', $('omrType').value); }catch(e){} omrTypeUI(); };
+try{ const t = localStorage.getItem('exam-system-omr-type'); if(t && [...$('omrType').options].some(o => o.value === t)) $('omrType').value = t; }catch(e){}
+omrTypeUI();
 $('omrCancel').onclick = () => { $('omrResult').hidden = true; OMR.sheets = []; OMR.items = []; $('omrMsg').className = 'msg'; };
 $('omrFile').onchange = e => { const fs = [...(e.target.files || [])]; if(e.target.value !== undefined) try{ e.target.value = ''; }catch(_){} if(fs.length) omrRead(fs); };
 $('omrOther').onchange = () => { if(OMR.sheets.length){ omrResolve(); omrRender(); } };
