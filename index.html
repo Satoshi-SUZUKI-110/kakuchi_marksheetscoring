@@ -1749,7 +1749,20 @@ const SHEET = (() => {
 
   // 1ページを読む
   function readPage(canvas, fallbackN, type){
-    if(type === 'raku50' || type === 'raku100') return readRaku(canvas, type === 'raku100' ? 100 : 50);
+    if(type === 'raku50' || type === 'raku100'){
+      const r = readRaku(canvas, type === 'raku100' ? 100 : 50);
+      if(!r.error) return r;
+      const o = readOwn(canvas, fallbackN);   // このサイトのシートがまざっていたら、そのまま読む
+      if(!o.error){ o.notes = ['えらんだ種類とちがうので、このサイトで作ったシートとして読みました。']; return o; }
+      return r;
+    }
+    const o = readOwn(canvas, fallbackN);
+    if(!o.error) return o;
+    const r = readRaku(canvas, fallbackN === 100 ? 100 : 50);   // らく点シートなら、そのまま読む
+    if(!r.error){ r.notes = [`えらんだ種類とちがうので、らく点マークシート ${r.n}問（${r.layout.code}）として読みました。`].concat(r.notes.filter(t => !/^えらんだ/.test(t))); return r; }
+    return {error: o.error + '（らく点マークシートのときは、「シートの種類」でえらんでください）'};
+  }
+  function readOwn(canvas, fallbackN){
     const w = canvas.width, h = canvas.height;
     const rgba = canvas.getContext('2d').getImageData(0, 0, w, h).data;
     const g = new Uint8Array(w*h);
@@ -1807,6 +1820,19 @@ const SHEET = (() => {
           name:[13, 7, 89.5, 23]}
   };
   const TH_GRAY = {LO: 0.10, HI: 0.30, LIGHT: 0.6};   // 白黒でスキャンしたとき（印刷も灰色に見えるので、基準をきびしくする）
+
+  // カラーでスキャンしたらく点シートの判定。
+  // 緑色を消すと、何もぬっていない○はほぼ真っ白（0〜0.1）になるので、「えんぴつの部分の割合」だけで決める。
+  // （えんぴつは光って うすく写ることが多いので、「濃い部分」の割合は使わない）
+  const TH_RAKU = {OK: 0.30, MARK: 0.14};
+  function judgeRaku(vals){
+    const b = vals.map(v => v[1]);
+    const o = b.map((_, i) => i).sort((x, y) => b[y] - b[x]);
+    if(b[o[1]] >= TH_RAKU.MARK) return {st: 'double', ans: null, cands: o.filter(i => b[i] >= TH_RAKU.MARK)};
+    if(b[o[0]] >= TH_RAKU.OK) return {st: 'ok', ans: o[0]};
+    if(b[o[0]] >= TH_RAKU.MARK) return {st: 'faint', ans: o[0]};
+    return {st: 'blank', ans: null};
+  }
 
   function rakuLayout(n){
     const R = RAKU[n], [x1, y1, x2, y2] = R.c, A = R.ans;
@@ -1880,13 +1906,13 @@ const SHEET = (() => {
     const fit = rakuFit(g, w, h, prefer);
     if(!fit) return {error: '四すみの黒い四角が見つかりませんでした。シートがずれていないか、全体がスキャンされているか確認してください。'};
     if(fit.score < 0.8) return {error: 'らく点マークシート（50問 SN-0020・100問 SN-0056）ではないようです。「シートの種類」を確認してください。'};
-    const {H, L} = fit, gray = color < 0.01, th = gray ? TH_GRAY : TH_ANS;
+    const {H, L} = fit, gray = color < 0.01, jd = gray ? (v => judge(v, TH_GRAY)) : judgeRaku;
     const res = {qr: null, qrText: '', kind: 'spare', raku: true, n: L.n, answers: [], status: [], vals: [], idRead: '', idStatus: [], idVals: [], crops: {}, notes: []};
     if(L.n !== prefer) res.notes.push(`えらんだ種類とちがうので、${L.n}問のシート（${L.code}）として読みました。`);
     if(gray) res.notes.push('白黒でスキャンされています。カラーでスキャンすると、もっと正しく読めます。');
     L.questions.forEach((q, i) => {
       const vals = q.cells.map(([cx, cy]) => sample(g, w, h, H, cx, cy, L.bub.w, L.bub.h));
-      const j = judge(vals, th);
+      const j = jd(vals);
       res.vals.push(vals); res.status.push(j.st);
       res.answers.push(j.ans === null || j.ans === undefined ? '' : String(j.ans + 1));
       if(j.st !== 'ok' && j.st !== 'blank'){
@@ -1898,7 +1924,7 @@ const SHEET = (() => {
     let id = '', bad = false;
     L.idDigits.forEach(col => {
       const v = col.map(([cx, cy]) => sample(g, w, h, H, cx, cy, L.idBub.w, L.idBub.h));
-      const j = judge(v, th);
+      const j = jd(v);
       res.idStatus.push(j.st); res.idVals.push(v);
       if(j.st === 'blank') return;
       if(j.ans === null || j.ans === undefined){ id += '?'; bad = true; } else { id += j.ans; if(j.st !== 'ok') bad = true; }
